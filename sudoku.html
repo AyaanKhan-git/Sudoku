@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sudoku</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    font-family: "Segoe UI", Arial, sans-serif;
+    text-align: center;
+    background: linear-gradient(180deg, #eef2ff, #f8fafc);
+    color: #1f2937;
+}
+
+h1 {
+    margin-bottom: 4px;
+    letter-spacing: 0.5px;
+}
+
+.subtitle {
+    color: #6b7280;
+    margin-top: 0;
+    font-size: 14px;
+}
+
+hr {
+    width: 420px;
+    margin: 14px auto;
+    border: none;
+    border-top: 1px solid #d1d5db;
+}
+
+.info {
+    display: flex;
+    justify-content: space-between;
+    width: 420px;
+    margin: 0 auto 8px;
+    font-weight: 600;
+    font-size: 14px;
+}
+
+#errors {
+    color: #dc2626;
+}
+
+#status {
+    font-weight: 700;
+}
+
+#restart-btn {
+    margin: 10px auto 14px;
+    padding: 9px 22px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    border: none;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #6366f1, #4f46e5);
+    color: white;
+    box-shadow: 0 6px 14px rgba(79,70,229,0.3);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+#restart-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 10px 18px rgba(79,70,229,0.35);
+}
+
+#restart-btn:active {
+    transform: translateY(0);
+    box-shadow: 0 4px 10px rgba(79,70,229,0.3);
+}
+
+#board {
+    width: 450px;
+    height: 450px;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    background: #ffffff;
+    border-radius: 14px;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.12);
+    overflow: hidden;
+}
+
+.tile {
+    width: 50px;
+    height: 50px;
+    border: 1px solid #d1d5db;
+    font-size: 20px;
+    font-weight: 700;
+    text-align: center;
+    line-height: 50px;
+    cursor: pointer;
+    transition: background 0.12s ease;
+}
+
+.tile:hover:not(.tile-start) {
+    background: #eef2ff;
+}
+
+.tile-start {
+    background: #f3f4f6;
+    color: #111827;
+    cursor: default;
+}
+
+.horizontal-line {
+    border-bottom: 2px solid #111827;
+}
+
+.vertical-line {
+    border-right: 2px solid #111827;
+}
+
+#digits {
+    width: 450px;
+    margin: 12px auto 0;
+    display: flex;
+    justify-content: center;
+}
+
+.number {
+    width: 44px;
+    height: 44px;
+    border: 1px solid #9ca3af;
+    margin: 4px;
+    font-size: 18px;
+    font-weight: 700;
+    text-align: center;
+    line-height: 44px;
+    cursor: pointer;
+    border-radius: 6px;
+    background: white;
+    transition: background 0.15s ease, transform 0.1s ease;
+}
+
+.number:hover {
+    background: #eef2ff;
+}
+
+.number:active {
+    transform: scale(0.95);
+}
+
+.number-selected {
+    background: linear-gradient(135deg, #6366f1, #4f46e5);
+    color: white;
+    border-color: transparent;
+}
+</style>
+</head>
+
+<body>
+
+<h1>Sudoku</h1>
+<p class="subtitle">Classic Brain Game</p>
+<hr>
+
+<div class="info">
+    <div>Mistakes: <span id="errors">0</span> / 3</div> 
+    <div>Time: <span id="timer">0:00:00</span></div> 
+    <div id="status"></div>
+</div>
+
+<button id="restart-btn">Restart</button>
+
+<div id="board"></div>
+<div id="digits"></div>
+
+<script>
+let numSelected = null;
+let errors = 0;
+let gameOver = false;
+let timerInterval = null;
+let secondsElapsed = 0;
+
+const puzzles = [
+    {
+        board: [
+            "--95-1--7","-----9-2-","6---4--1-",
+            "9---5723-","--48--79-","25-9-----",
+            "---79---4","-4218----","1-----8--"
+        ],
+        solution: [
+            "429561387","581379426","673248519",
+            "968457231","314826795","257913648",
+            "836792154","742185963","195634872"
+        ]
+    },
+    {
+        board: [
+            "4----5---","---21-54-","-926--7--",
+            "2839-----","------39-","9658-----",
+            "-471--2--","---76-93-","6----3---"
+        ],
+        solution: [
+            "416375829","783219546","592684713",
+            "238947651","174526398","965831472",
+            "347198265","851762934","629453187"
+        ]
+    },
+    {
+        board: [
+            "6-------4","7--498--2","-2-6-3-8-",
+            "-3-7-2-4-","---------","-41---87-",
+            "319---527","4-------6","---179---"
+        ],
+        solution: [
+            "698217354","753498162","124653789",
+            "935782641","876541293","241936875",
+            "319864527","487325916","562179438"
+        ]
+    }
+];
+
+let puzzle;
+
+window.onload = () => {
+    document.getElementById("restart-btn").onclick = initGame;
+    initGame();
+};
+
+function initGame() {
+    document.getElementById("board").innerHTML = "";
+    document.getElementById("digits").innerHTML = "";
+    document.getElementById("status").innerText = "";
+    document.getElementById("timer").innerText = "0:00:00";
+
+    errors = 0;
+    gameOver = false;
+    numSelected = null;
+    secondsElapsed = 0;
+    document.getElementById("errors").innerText = "0";
+
+    if (timerInterval) clearInterval(timerInterval);
+    startTimer();
+
+    puzzle = puzzles[Math.floor(Math.random() * puzzles.length)];
+
+    createDigits();
+    createBoard();
+}
+
+function createDigits() {
+    for (let i = 1; i <= 9; i++) {
+        const num = document.createElement("div");
+        num.className = "number";
+        num.innerText = i;
+        num.id = i;
+        num.onclick = () => selectNumber(num);
+        document.getElementById("digits").appendChild(num);
+    }
+}
+
+function createBoard() {
+    for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+            const tile = document.createElement("div");
+            tile.className = "tile";
+            tile.id = `${r}-${c}`;
+
+            if (puzzle.board[r][c] !== "-") {
+                tile.innerText = puzzle.board[r][c];
+                tile.classList.add("tile-start");
+            }
+
+            if (r === 2 || r === 5) tile.classList.add("horizontal-line");
+            if (c === 2 || c === 5) tile.classList.add("vertical-line");
+
+            tile.onclick = () => selectTile(tile);
+            document.getElementById("board").appendChild(tile);
+        }
+    }
+}
+
+function selectNumber(num) {
+    if (gameOver) return;
+
+    document.querySelectorAll(".number")
+        .forEach(n => n.classList.remove("number-selected"));
+
+    num.classList.add("number-selected");
+    numSelected = num;
+}
+
+function selectTile(tile) {
+    if (!numSelected || gameOver || tile.innerText !== "") return;
+
+    const [r, c] = tile.id.split("-").map(Number);
+
+    if (puzzle.solution[r][c] === numSelected.id) {
+        tile.innerText = numSelected.id;
+        checkWin();
+    } else {
+        errors++;
+        document.getElementById("errors").innerText = errors;
+
+        if (errors >= 3) endGame(false);
+    }
+}
+
+function checkWin() {
+    for (let tile of document.querySelectorAll(".tile")) {
+        if (tile.innerText === "") return;
+    }
+    endGame(true);
+}
+
+function endGame(win) {
+    gameOver = true;
+    document.getElementById("status").innerText =
+        win && errors <= 2 ? "🎉 YOU WIN!" : "❌ YOU LOSE!";
+
+    if (timerInterval) clearInterval(timerInterval);
+
+    if (!win) {
+        document.getElementById("timer").innerText = "0:00:00";
+    }
+}
+
+// Timer functions
+function startTimer() {
+    timerInterval = setInterval(() => {
+        secondsElapsed++;
+        document.getElementById("timer").innerText = formatTime(secondsElapsed);
+    }, 1000);
+}
+
+function formatTime(seconds) {
+    const hrs = Math.floor(seconds / 3600);
+    const mins = Math.floor((seconds % 3600) / 60);
+    const secs = seconds % 60;
+    return `${hrs}:${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
+}
+</script>
+
+</body>
+</html>
